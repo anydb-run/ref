@@ -4,12 +4,7 @@
 // git diffs for AI review prompts, and trigger compat converters.
 
 import { spawnSync } from 'node:child_process'
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  writeFileSync
-} from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import yargs from 'yargs'
 import { hideBin } from 'yargs/helpers'
@@ -79,8 +74,7 @@ export const cmpParsedVersion = (a, b) => {
       bv = b.num_li[i] ?? 0
     if (av !== bv) return av < bv ? -1 : 1
   }
-  if (a.stage_rank !== b.stage_rank)
-    return a.stage_rank < b.stage_rank ? -1 : 1
+  if (a.stage_rank !== b.stage_rank) return a.stage_rank < b.stage_rank ? -1 : 1
   if (a.stage_num !== b.stage_num) return a.stage_num < b.stage_num ? -1 : 1
   return 0
 }
@@ -88,7 +82,8 @@ export const cmpParsedVersion = (a, b) => {
 export const cmpVersion = (a_tag, b_tag, tag_re) => {
   const a = parseVersion(a_tag, tag_re),
     b = parseVersion(b_tag, tag_re)
-  if (!a || !b) throw new Error(`cannot compare invalid tags: ${a_tag}, ${b_tag}`)
+  if (!a || !b)
+    throw new Error(`cannot compare invalid tags: ${a_tag}, ${b_tag}`)
   return cmpParsedVersion(a, b)
 }
 
@@ -122,7 +117,9 @@ export const parseLsRemoteTags = (stdout) => {
 export const listRemoteTags = (repo_url) => {
   const res = execGit(['ls-remote', '--tags', '--refs', repo_url])
   if (!res.ok)
-    throw new Error(`git ls-remote failed for ${repo_url}: ${res.stderr.trim()}`)
+    throw new Error(
+      `git ls-remote failed for ${repo_url}: ${res.stderr.trim()}`
+    )
   return parseLsRemoteTags(res.stdout)
 }
 
@@ -206,24 +203,54 @@ const initRefRepo = (repo_dir, repo_url) => {
   if (!set_url.ok) execGit(['remote', 'add', 'origin', repo_url], repo_dir)
 }
 
-const fetchTagRef = (repo_dir, tag) => {
-  if (!tag) return
-  const refspec = `refs/tags/${tag}:refs/tags/${tag}`
-  let res = execGit(
-    ['fetch', '--filter=blob:none', '--no-tags', '--force', 'origin', refspec],
-    repo_dir
-  )
-  if (!res.ok)
-    res = execGit(['fetch', '--no-tags', '--force', 'origin', refspec], repo_dir)
-  if (!res.ok)
-    throw new Error(`git fetch tag ${tag} failed: ${res.stderr.trim()}`)
-}
+const hasLocalTag = (repo_dir, tag) =>
+    Boolean(tag) &&
+    execGit(
+      ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}^{commit}`],
+      repo_dir
+    ).ok,
+  sleepMs = (ms) =>
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms),
+  fetchTagRef = (repo_dir, tag) => {
+    if (!tag) return
+    const refspec = `refs/tags/${tag}:refs/tags/${tag}`
+    let last_err = ''
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      let res = execGit(
+        [
+          'fetch',
+          '--filter=blob:none',
+          '--no-tags',
+          '--force',
+          'origin',
+          refspec
+        ],
+        repo_dir
+      )
+      if (!res.ok)
+        res = execGit(
+          ['fetch', '--no-tags', '--force', 'origin', refspec],
+          repo_dir
+        )
+      if (res.ok) return
+      last_err = res.stderr.trim()
+      if (attempt < 3) sleepMs(attempt * 1500)
+    }
+    throw new Error(`git fetch tag ${tag} failed: ${last_err}`)
+  }
 
-export const syncRefRepo = ({ rel_path, repo, pinned, target_tag, ref_root }) => {
+export const syncRefRepo = ({
+  rel_path,
+  repo,
+  pinned,
+  target_tag,
+  ref_root
+}) => {
   const repo_dir = join(ref_root, rel_path)
   initRefRepo(repo_dir, repo)
-  if (pinned && pinned !== target_tag) fetchTagRef(repo_dir, pinned)
-  fetchTagRef(repo_dir, target_tag)
+  if (pinned && pinned !== target_tag && !hasLocalTag(repo_dir, pinned))
+    fetchTagRef(repo_dir, pinned)
+  if (!hasLocalTag(repo_dir, target_tag)) fetchTagRef(repo_dir, target_tag)
   const co = execGit(
     ['checkout', '--detach', '--force', `refs/tags/${target_tag}`],
     repo_dir
@@ -264,7 +291,11 @@ export const collectDiffSummary = ({
   }
 }
 
-export const runConverters = ({ entry, compat_root = DEFAULT_COMPAT_ROOT, ref_root = REF_ROOT }) => {
+export const runConverters = ({
+  entry,
+  compat_root = DEFAULT_COMPAT_ROOT,
+  ref_root = REF_ROOT
+}) => {
   const src_dir = join(ref_root, entry.rel_path),
     results = []
   for (const spec of entry.converters) {
@@ -310,7 +341,8 @@ export const buildUpgradePrompt = ({
   converter_results = []
 }) => {
   const today = new Date().toISOString().slice(0, 10),
-    focus_md = entry.focus_paths.map((p) => `- \`${p}\``).join('\n') || '- *(全仓)*',
+    focus_md =
+      entry.focus_paths.map((p) => `- \`${p}\``).join('\n') || '- *(全仓)*',
     conv_md =
       converter_results.length > 0
         ? converter_results
@@ -375,7 +407,8 @@ ${diff_summary.patch}
 `
 }
 
-const loadManifest = (manifest_path) => parseNt(readFileSync(manifest_path, 'utf8'))
+const loadManifest = (manifest_path) =>
+  parseNt(readFileSync(manifest_path, 'utf8'))
 
 const saveManifest = (manifest_path, nt_doc) => {
   writeFileSync(manifest_path, dumpNt(nt_doc, HEADER_COMMENT))
@@ -455,7 +488,9 @@ const cmdCheckout = (opts) => {
     process.stdout.write(JSON.stringify(out_li, null, 2) + '\n')
   } else {
     for (const r of out_li) {
-      process.stdout.write(`checked out ${r.rel_path}@${r.tag} -> ${r.repo_dir}\n`)
+      process.stdout.write(
+        `checked out ${r.rel_path}@${r.tag} -> ${r.repo_dir}\n`
+      )
     }
   }
   return out_li
@@ -526,7 +561,10 @@ const cmdApply = (opts) => {
         converter_results
       })
     mkdirSync(opts.promptDir, { recursive: true })
-    const prompt_path = join(opts.promptDir, promptFileName(entry.name, target_tag))
+    const prompt_path = join(
+      opts.promptDir,
+      promptFileName(entry.name, target_tag)
+    )
     writeFileSync(prompt_path, prompt_md)
 
     const any_failed = converter_results.some((r) => r.status === 'failed')
@@ -610,7 +648,17 @@ if (import.meta.main) {
     })
     .option('group', {
       type: 'string',
-      choices: ['all', 'base', 'protocol', 'competitor', 'eco', 'eco/admin', 'eco/app'],
+      choices: [
+        'all',
+        'base',
+        'protocol',
+        'competitor',
+        'suite',
+        'bench',
+        'eco',
+        'eco/admin',
+        'eco/app'
+      ],
       default: 'all',
       describe: 'Filter manifest group'
     })
@@ -637,7 +685,7 @@ if (import.meta.main) {
     )
     .command(
       'checkout',
-      'Checkout pinned reference tags under base/protocol/competitor/eco',
+      'Checkout pinned reference tags under base/protocol/competitor/suite/bench/eco',
       (y) =>
         y.option('to', {
           type: 'string',
