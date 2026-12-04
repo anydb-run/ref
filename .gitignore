@@ -9,6 +9,10 @@ node_modules
 !/protocol/README.md
 /competitor/*
 !/competitor/README.md
+/suite/*
+!/suite/README.md
+/bench/*
+!/bench/README.md
 /eco/admin/*
 !/eco/admin/README.md
 /eco/app/*

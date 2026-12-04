@@ -83,12 +83,37 @@ describe('version parsing and selection across all ref tag formats', () => {
         ['release-proxy-8481', 'release-proxy-8853'],
         'release-proxy-8853'
       ],
-      ['^REL-(\\d+)_(\\d+)$', ['REL-9_9', 'REL-9_19'], 'REL-9_19'],
+      [
+        '^REL-(\\d+)_(\\d+)$',
+        ['REL-9_9', 'REL-9_19'],
+        'REL-9_19'
+      ],
       [
         '^RELEASE_(\\d+)_(\\d+)_(\\d+)(?:(ALPHA|BETA|RC)(\\d+))?$',
         ['RELEASE_5_2_0RC1', 'RELEASE_5_2_0', 'RELEASE_5_2_3'],
         'RELEASE_5_2_3'
-      ]
+      ],
+      [
+        '^VERSION_(\\d+)_(\\d+)_(\\d+)$',
+        ['VERSION_4_16_0', 'VERSION_4_17_3'],
+        'VERSION_4_17_3'
+      ],
+      [
+        '^rel_(\\d+)_(\\d+)_(\\d+)$',
+        ['rel_2_0_40', 'rel_2_1_9'],
+        'rel_2_1_9'
+      ],
+      [
+        '^flyway-(\\d+)\\.(\\d+)\\.(\\d+)$',
+        ['flyway-11.8.0', 'flyway-13.13.0'],
+        'flyway-13.13.0'
+      ],
+      [
+        '^redisson-(\\d+)\\.(\\d+)\\.(\\d+)$',
+        ['redisson-3.45.0', 'redisson-4.8.0'],
+        'redisson-4.8.0'
+      ],
+      ['^REL(\\d+)\\.(\\d+)\\.(\\d+)$', ['REL42.7.5', 'REL42.7.15'], 'REL42.7.15']
     ]
     for (const [re, tag_li, expected] of cases) {
       expect(pickLatestTag(tag_li, re, { include_pre: true })).toBe(expected)
@@ -109,9 +134,11 @@ describe('version parsing and selection across all ref tag formats', () => {
     const doc = parseNt(
       readFileSync(join(import.meta.dirname, '..', 'manifest.nt'), 'utf8')
     )
-    expect(flattenManifest(doc)).toHaveLength(21)
-    expect(flattenManifest(doc, { group: 'eco' })).toHaveLength(10)
-    expect(flattenManifest(doc, { group: 'eco/admin' })).toHaveLength(2)
+    expect(flattenManifest(doc)).toHaveLength(46)
+    expect(flattenManifest(doc, { group: 'suite' })).toHaveLength(6)
+    expect(flattenManifest(doc, { group: 'bench' })).toHaveLength(5)
+    expect(flattenManifest(doc, { group: 'eco' })).toHaveLength(24)
+    expect(flattenManifest(doc, { group: 'eco/admin' })).toHaveLength(4)
     expect(flattenManifest(doc, { group: 'competitor', only: 'tidb' })[0].rel_path).toBe(
       'competitor/tidb'
     )

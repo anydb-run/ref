@@ -1,11 +1,11 @@
 # AnyDB 外部参考与竞品仓库清单 (NestedText 格式)
-# 按 base / protocol / competitor / eco 分层维护，由 script/upgrade.js 追踪并在 apply 后更新 pinned
+# 按 base / protocol / competitor / suite / bench / eco 分层维护，由 script/upgrade.js 追踪并在 apply 后更新 pinned
 
 base:
   tikv:
     repo: https://github.com/tikv/tikv.git
     tag_re: ^v(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.?(\d+))?$
-    pinned: v8.5.3
+    pinned: v8.5.8
     focus_paths:
       - components/raftstore-v2/
       - components/tikv_kv/
@@ -15,7 +15,7 @@ base:
   pd:
     repo: https://github.com/tikv/pd.git
     tag_re: ^v(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.?(\d+))?$
-    pinned: v8.5.3
+    pinned: v26.9.0
     focus_paths:
       - pkg/tso/
       - pkg/keyspace/
@@ -41,7 +41,7 @@ protocol:
   mariadb:
     repo: https://github.com/MariaDB/server.git
     tag_re: ^mariadb-(\d+)\.(\d+)\.(\d+)$
-    pinned: mariadb-11.8.2
+    pinned: mariadb-13.2.1
     focus_paths:
       - sql/
       - include/mysqld_error.h
@@ -53,7 +53,7 @@ protocol:
   ivorysql:
     repo: https://github.com/IvorySQL/IvorySQL.git
     tag_re: ^IvorySQL_(\d+)\.(\d+)(?:\.(\d+))?$
-    pinned: IvorySQL_5.0
+    pinned: IvorySQL_6.0
     focus_paths:
       - src/backend/oracle_parser/
       - src/backend/catalog/
@@ -66,7 +66,7 @@ protocol:
   valkey:
     repo: https://github.com/valkey-io/valkey.git
     tag_re: ^(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.?(\d+))?$
-    pinned: 9.0.0
+    pinned: 9.2.1
     focus_paths:
       - src/commands/
       - src/networking.c
@@ -80,7 +80,7 @@ competitor:
   tidb:
     repo: https://github.com/pingcap/tidb.git
     tag_re: ^v(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.?(\d+))?$
-    pinned: v8.5.3
+    pinned: v26.9.0
     focus_paths:
       - pkg/parser/
       - pkg/planner/
@@ -90,7 +90,7 @@ competitor:
   kvrocks:
     repo: https://github.com/apache/kvrocks.git
     tag_re: ^v(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.?(\d+))?$
-    pinned: v2.9.0
+    pinned: v2.17.0
     focus_paths:
       - src/types/
       - src/commands/
@@ -98,7 +98,7 @@ competitor:
   dragonfly:
     repo: https://github.com/dragonflydb/dragonfly.git
     tag_re: ^v(\d+)\.(\d+)\.(\d+)$
-    pinned: v2.0.0
+    pinned: v2.1.0
     focus_paths:
       - src/server/
       - src/facade/
@@ -106,47 +106,158 @@ competitor:
   neon:
     repo: https://github.com/neondatabase/neon.git
     tag_re: ^release-proxy-(\d+)$
-    pinned: release-proxy-8481
+    pinned: release-proxy-8853
     focus_paths:
       - proxy/src/
       - libs/postgres_connection/
   risingwave:
     repo: https://github.com/risingwavelabs/risingwave.git
     tag_re: ^v(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.?(\d+))?$
-    pinned: v3.0.1
+    pinned: v3.1.2
     focus_paths:
       - src/utils/pgwire/
       - src/frontend/src/
       - src/expr/
+
+suite:
+  sqllogictest_rs:
+    repo: https://github.com/risinglightdb/sqllogictest-rs.git
+    tag_re: ^v(\d+)\.(\d+)\.(\d+)$
+    pinned: v0.29.1
+    focus_paths:
+      - sqllogictest/
+      - sqllogictest-engines/
+  sqlancer:
+    repo: https://github.com/sqlancer/sqlancer.git
+    tag_re: ^v?(\d+)\.(\d+)(?:\.(\d+))?$
+    pinned: v2.0.0
+    focus_paths:
+      - src/sqlancer/postgres/
+      - src/sqlancer/mariadb/
+      - src/sqlancer/mysql/
+  sqlsmith:
+    repo: https://github.com/anse1/sqlsmith.git
+    tag_re: ^v(\d+)\.(\d+)(?:\.(\d+))?$
+    pinned: v1.5
+    focus_paths:
+      - postgres.cc
+      - grammar.cc
+      - expr.cc
+  orafce:
+    repo: https://github.com/orafce/orafce.git
+    tag_re: ^VERSION_(\d+)_(\d+)_(\d+)$
+    pinned: VERSION_4_17_3
+    focus_paths:
+      - sql/
+      - expected/
+  valkey_json:
+    repo: https://github.com/valkey-io/valkey-json.git
+    tag_re: ^(\d+)\.(\d+)\.(\d+)$
+    pinned: 1.1.0
+    focus_paths:
+      - src/
+      - tst/
+  valkey_search:
+    repo: https://github.com/valkey-io/valkey-search.git
+    tag_re: ^(\d+)\.(\d+)\.(\d+)$
+    pinned: 1.3.0
+    focus_paths:
+      - src/
+      - testing/
+
+bench:
+  go_tpc:
+    repo: https://github.com/pingcap/go-tpc.git
+    tag_re: ^v(\d+)\.(\d+)\.(\d+)$
+    pinned: v1.0.12
+    focus_paths:
+      - tpcc/
+      - tpch/
+      - pkg/workload/
+  go_ycsb:
+    repo: https://github.com/pingcap/go-ycsb.git
+    tag_re: ^v(\d+)\.(\d+)\.(\d+)$
+    pinned: v1.0.3
+    focus_paths:
+      - db/pg/
+      - db/mysql/
+      - db/redis/
+      - pkg/workload/
+  sysbench:
+    repo: https://github.com/akopytov/sysbench.git
+    tag_re: ^(\d+)\.(\d+)\.(\d+)$
+    pinned: 1.0.20
+    focus_paths:
+      - src/lua/
+      - src/drivers/
+  hammerdb:
+    repo: https://github.com/TPC-Council/HammerDB.git
+    tag_re: ^v(\d+)\.(\d+)(?:\.(\d+))?$
+    pinned: v6.1.1
+    focus_paths:
+      - src/postgresql/
+      - src/mysql/
+      - src/oracle/
+  memtier_benchmark:
+    repo: https://github.com/RedisLabs/memtier_benchmark.git
+    tag_re: ^(\d+)\.(\d+)\.(\d+)$
+    pinned: 2.6.1
+    focus_paths:
+      - client.cpp
+      - protocol.cpp
 
 eco:
   admin:
     pgadmin4:
       repo: https://github.com/pgadmin-org/pgadmin4.git
       tag_re: ^REL-(\d+)_(\d+)$
-      pinned: REL-9_10
+      pinned: REL-9_19
       focus_paths:
         - web/pgadmin/browser/server_groups/servers/databases/
         - web/pgadmin/tools/sqleditor/
     phpmyadmin:
       repo: https://github.com/phpmyadmin/phpmyadmin.git
       tag_re: ^RELEASE_(\d+)_(\d+)_(\d+)(?:(ALPHA|BETA|RC)(\d+))?$
-      pinned: RELEASE_5_2_1
+      pinned: RELEASE_5_2_3
       focus_paths:
         - libraries/classes/Dbal/
         - libraries/classes/Plugins/
+    adminer:
+      repo: https://github.com/vrana/adminer.git
+      tag_re: ^v(\d+)\.(\d+)\.(\d+)$
+      pinned: v6.3.1
+      focus_paths:
+        - adminer/drivers/
+    tiny_rdm:
+      repo: https://github.com/tiny-craft/tiny-rdm.git
+      tag_re: ^v(\d+)\.(\d+)\.(\d+)$
+      pinned: v1.2.7
+      focus_paths:
+        - backend/services/
   app:
+    psycopg:
+      repo: https://github.com/psycopg/psycopg.git
+      tag_re: ^(\d+)\.(\d+)\.(\d+)$
+      pinned: 3.3.9
+      focus_paths:
+        - tests/
+    pgjdbc:
+      repo: https://github.com/pgjdbc/pgjdbc.git
+      tag_re: ^REL(\d+)\.(\d+)\.(\d+)$
+      pinned: REL42.7.15
+      focus_paths:
+        - pgjdbc/src/test/
     miniflux:
       repo: https://github.com/miniflux/v2.git
       tag_re: ^(\d+)\.(\d+)\.(\d+)$
-      pinned: 2.2.6
+      pinned: 2.3.6
       focus_paths:
         - internal/storage/
         - internal/database/
     listmonk:
       repo: https://github.com/knadh/listmonk.git
       tag_re: ^v(\d+)\.(\d+)\.(\d+)$
-      pinned: v4.1.0
+      pinned: v6.2.0
       focus_paths:
         - internal/migrations/
         - schema.sql
@@ -154,41 +265,108 @@ eco:
     river:
       repo: https://github.com/riverqueue/river.git
       tag_re: ^v(\d+)\.(\d+)\.(\d+)$
-      pinned: v0.19.0
+      pinned: v0.51.2
       focus_paths:
         - riverdriver/riverpgxv5/
         - internal/rivercommon/
     umami:
       repo: https://github.com/umami-software/umami.git
       tag_re: ^v(\d+)\.(\d+)\.(\d+)$
-      pinned: v2.16.0
+      pinned: v3.5.1
       focus_paths:
         - prisma/
         - src/queries/
     postgrest:
       repo: https://github.com/PostgREST/postgrest.git
       tag_re: ^v(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?$
-      pinned: v12.2.8
+      pinned: v13.0.8
       focus_paths:
         - src/PostgREST/SchemaCache.hs
         - src/PostgREST/Query/
+    wordpress:
+      repo: https://github.com/WordPress/WordPress.git
+      tag_re: ^(\d+)\.(\d+)(?:\.(\d+))?$
+      pinned: 7.1.5
+      focus_paths:
+        - wp-includes/wp-db.php
+        - wp-admin/includes/schema.php
+        - tests/phpunit/tests/db/
     gitea:
       repo: https://github.com/go-gitea/gitea.git
       tag_re: ^v(\d+)\.(\d+)\.(\d+)(?:-(rc)(\d+))?$
-      pinned: v1.23.4
+      pinned: v28.4.0
       focus_paths:
         - models/db/
         - models/migrations/
+    ghost:
+      repo: https://github.com/TryGhost/Ghost.git
+      tag_re: ^v(\d+)\.(\d+)\.(\d+)$
+      pinned: v6.81.0
+      focus_paths:
+        - ghost/core/core/server/data/
+    directus:
+      repo: https://github.com/directus/directus.git
+      tag_re: ^v(\d+)\.(\d+)\.(\d+)$
+      pinned: v12.7.0
+      focus_paths:
+        - packages/schema/
+        - api/src/database/
     bullmq:
       repo: https://github.com/taskforcesh/bullmq.git
       tag_re: ^v(\d+)\.(\d+)\.(\d+)$
-      pinned: v5.45.0
+      pinned: v6.7.12
       focus_paths:
         - src/commands/
         - python/bullmq/commands/
     asynq:
       repo: https://github.com/hibiken/asynq.git
       tag_re: ^v(\d+)\.(\d+)\.(\d+)$
-      pinned: v0.25.1
+      pinned: v0.26.0
       focus_paths:
         - internal/rdb/
+    celery:
+      repo: https://github.com/celery/celery.git
+      tag_re: ^v(\d+)\.(\d+)\.(\d+)$
+      pinned: v5.7.0
+      focus_paths:
+        - celery/backends/redis.py
+        - t/unit/backends/test_redis.py
+    redisson:
+      repo: https://github.com/redisson/redisson.git
+      tag_re: ^redisson-(\d+)\.(\d+)\.(\d+)$
+      pinned: redisson-4.8.0
+      focus_paths:
+        - redisson/src/main/java/org/redisson/
+        - redisson/src/test/java/org/redisson/
+    python_oracledb:
+      repo: https://github.com/oracle/python-oracledb.git
+      tag_re: ^v(\d+)\.(\d+)\.(\d+)$
+      pinned: v26.2.0
+      focus_paths:
+        - src/oracledb/impl/thin/
+        - tests/
+    flyway:
+      repo: https://github.com/flyway/flyway.git
+      tag_re: ^flyway-(\d+)\.(\d+)\.(\d+)$
+      pinned: flyway-13.13.0
+      focus_paths:
+        - flyway-database/flyway-database-oracle/
+    liquibase:
+      repo: https://github.com/liquibase/liquibase.git
+      tag_re: ^v(\d+)\.(\d+)\.(\d+)$
+      pinned: v5.0.4
+      focus_paths:
+        - liquibase-standard/src/main/java/liquibase/database/core/OracleDatabase.java
+    sqlalchemy:
+      repo: https://github.com/sqlalchemy/sqlalchemy.git
+      tag_re: ^rel_(\d+)_(\d+)_(\d+)$
+      pinned: rel_2_1_9
+      focus_paths:
+        - lib/sqlalchemy/dialects/oracle/
+        - test/dialect/oracle/
+    hibernate_orm:
+      repo: https://github.com/hibernate/hibernate-orm.git
+      tag_re: ^(\d+)\.(\d+)\.(\d+)$
+      pinned: 7.4.17
+      focus_paths:
+        - hibernate-core/src/main/java/org/hibernate/dialect/OracleDialect.java
