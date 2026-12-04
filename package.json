@@ -1,0 +1,13 @@
+{
+  "name": "@anydb/ref",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test script",
+    "check": "bun script/upgrade.js check"
+  },
+  "devDependencies": {
+    "@1-/mdt": "^0.1.14",
+    "yargs": "^18.2.0"
+  }
+}

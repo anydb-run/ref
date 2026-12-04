@@ -1,0 +1,194 @@
+# AnyDB 外部参考与竞品仓库清单 (NestedText 格式)
+# 按 base / protocol / competitor / eco 分层维护，由 script/upgrade.js 追踪并在 apply 后更新 pinned
+
+base:
+  tikv:
+    repo: https://github.com/tikv/tikv.git
+    tag_re: ^v(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.?(\d+))?$
+    pinned: v8.5.3
+    focus_paths:
+      - components/raftstore-v2/
+      - components/tikv_kv/
+      - components/txn_types/
+      - src/storage/
+      - src/coprocessor/
+  pd:
+    repo: https://github.com/tikv/pd.git
+    tag_re: ^v(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.?(\d+))?$
+    pinned: v8.5.3
+    focus_paths:
+      - pkg/tso/
+      - pkg/keyspace/
+      - pkg/mcs/
+      - server/api/
+
+protocol:
+  postgres:
+    repo: https://github.com/postgres/postgres.git
+    tag_re: ^REL_(\d+)_(?:(\d+)|(ALPHA|BETA|RC)(\d+))$
+    pinned: REL_18_0
+    focus_paths:
+      - src/backend/parser/
+      - src/backend/catalog/
+      - src/backend/utils/errcodes.txt
+      - src/backend/tcop/
+      - src/test/regress/
+      - src/bin/pgbench/
+    converters:
+      - pg/tool/pgErrSync.js --write-rust
+      - pg/tool/pgConvert.js
+      - pg/tool/pgRustGen.js --write
+  mariadb:
+    repo: https://github.com/MariaDB/server.git
+    tag_re: ^mariadb-(\d+)\.(\d+)\.(\d+)$
+    pinned: mariadb-11.8.2
+    focus_paths:
+      - sql/
+      - include/mysqld_error.h
+      - share/errmsg-utf8.txt
+      - mysql-test/main/
+    converters:
+      - mariadb/tool/mariadbErrSync.js
+      - mariadb/tool/mariadbConvert.js
+  ivorysql:
+    repo: https://github.com/IvorySQL/IvorySQL.git
+    tag_re: ^IvorySQL_(\d+)\.(\d+)(?:\.(\d+))?$
+    pinned: IvorySQL_5.0
+    focus_paths:
+      - src/backend/oracle_parser/
+      - src/backend/catalog/
+      - src/backend/utils/adt/
+      - src/pl/plisql/
+      - src/test/regress/
+    converters:
+      - oracle/tool/oraErrSync.js
+      - oracle/tool/oraConvert.js
+  valkey:
+    repo: https://github.com/valkey-io/valkey.git
+    tag_re: ^(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.?(\d+))?$
+    pinned: 9.0.0
+    focus_paths:
+      - src/commands/
+      - src/networking.c
+      - src/server.h
+      - tests/unit/
+    converters:
+      - valkey/tool/valkeyCmdSync.js
+      - valkey/tool/valkeyConvert.js
+
+competitor:
+  tidb:
+    repo: https://github.com/pingcap/tidb.git
+    tag_re: ^v(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.?(\d+))?$
+    pinned: v8.5.3
+    focus_paths:
+      - pkg/parser/
+      - pkg/planner/
+      - pkg/executor/
+      - pkg/tablecodec/
+      - pkg/types/
+  kvrocks:
+    repo: https://github.com/apache/kvrocks.git
+    tag_re: ^v(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.?(\d+))?$
+    pinned: v2.9.0
+    focus_paths:
+      - src/types/
+      - src/commands/
+      - src/storage/
+  dragonfly:
+    repo: https://github.com/dragonflydb/dragonfly.git
+    tag_re: ^v(\d+)\.(\d+)\.(\d+)$
+    pinned: v2.0.0
+    focus_paths:
+      - src/server/
+      - src/facade/
+      - src/core/
+  neon:
+    repo: https://github.com/neondatabase/neon.git
+    tag_re: ^release-proxy-(\d+)$
+    pinned: release-proxy-8481
+    focus_paths:
+      - proxy/src/
+      - libs/postgres_connection/
+  risingwave:
+    repo: https://github.com/risingwavelabs/risingwave.git
+    tag_re: ^v(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.?(\d+))?$
+    pinned: v3.0.1
+    focus_paths:
+      - src/utils/pgwire/
+      - src/frontend/src/
+      - src/expr/
+
+eco:
+  admin:
+    pgadmin4:
+      repo: https://github.com/pgadmin-org/pgadmin4.git
+      tag_re: ^REL-(\d+)_(\d+)$
+      pinned: REL-9_10
+      focus_paths:
+        - web/pgadmin/browser/server_groups/servers/databases/
+        - web/pgadmin/tools/sqleditor/
+    phpmyadmin:
+      repo: https://github.com/phpmyadmin/phpmyadmin.git
+      tag_re: ^RELEASE_(\d+)_(\d+)_(\d+)(?:(ALPHA|BETA|RC)(\d+))?$
+      pinned: RELEASE_5_2_1
+      focus_paths:
+        - libraries/classes/Dbal/
+        - libraries/classes/Plugins/
+  app:
+    miniflux:
+      repo: https://github.com/miniflux/v2.git
+      tag_re: ^(\d+)\.(\d+)\.(\d+)$
+      pinned: 2.2.6
+      focus_paths:
+        - internal/storage/
+        - internal/database/
+    listmonk:
+      repo: https://github.com/knadh/listmonk.git
+      tag_re: ^v(\d+)\.(\d+)\.(\d+)$
+      pinned: v4.1.0
+      focus_paths:
+        - internal/migrations/
+        - schema.sql
+        - queries.sql
+    river:
+      repo: https://github.com/riverqueue/river.git
+      tag_re: ^v(\d+)\.(\d+)\.(\d+)$
+      pinned: v0.19.0
+      focus_paths:
+        - riverdriver/riverpgxv5/
+        - internal/rivercommon/
+    umami:
+      repo: https://github.com/umami-software/umami.git
+      tag_re: ^v(\d+)\.(\d+)\.(\d+)$
+      pinned: v2.16.0
+      focus_paths:
+        - prisma/
+        - src/queries/
+    postgrest:
+      repo: https://github.com/PostgREST/postgrest.git
+      tag_re: ^v(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?$
+      pinned: v12.2.8
+      focus_paths:
+        - src/PostgREST/SchemaCache.hs
+        - src/PostgREST/Query/
+    gitea:
+      repo: https://github.com/go-gitea/gitea.git
+      tag_re: ^v(\d+)\.(\d+)\.(\d+)(?:-(rc)(\d+))?$
+      pinned: v1.23.4
+      focus_paths:
+        - models/db/
+        - models/migrations/
+    bullmq:
+      repo: https://github.com/taskforcesh/bullmq.git
+      tag_re: ^v(\d+)\.(\d+)\.(\d+)$
+      pinned: v5.45.0
+      focus_paths:
+        - src/commands/
+        - python/bullmq/commands/
+    asynq:
+      repo: https://github.com/hibiken/asynq.git
+      tag_re: ^v(\d+)\.(\d+)\.(\d+)$
+      pinned: v0.25.1
+      focus_paths:
+        - internal/rdb/

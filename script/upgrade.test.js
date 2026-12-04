@@ -1,0 +1,269 @@
+#!/usr/bin/env -S bun
+import { afterAll, describe, expect, test } from 'bun:test'
+import { spawnSync } from 'node:child_process'
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import { join } from 'node:path'
+import { dumpNt, parseNt } from './nt.js'
+import {
+  buildUpgradePrompt,
+  cmpVersion,
+  flattenManifest,
+  parseLsRemoteTags,
+  parseVersion,
+  pickLatestTag,
+  runConverters
+} from './upgrade.js'
+
+const TMP_DIR_LI = [],
+  makeTmpDir = (prefix) => {
+    const dir = mkdtempSync(join('/tmp', prefix))
+    TMP_DIR_LI.push(dir)
+    return dir
+  },
+  gitOk = (args, cwd) => {
+    const res = spawnSync('git', args, { cwd, encoding: 'utf8' })
+    if (res.status !== 0)
+      throw new Error(`git ${args.join(' ')} failed: ${res.stderr}`)
+    return res.stdout.trim()
+  }
+
+afterAll(() => {
+  for (const dir of TMP_DIR_LI) rmSync(dir, { recursive: true, force: true })
+})
+
+describe('version parsing and selection across all ref tag formats', () => {
+  test('compares semver pre-releases and GA tags properly', () => {
+    const re = '^v(\\d+)\\.(\\d+)\\.(\\d+)(?:-(alpha|beta|rc)\\.?(\\d+))?$'
+    expect(cmpVersion('v9.0.0', 'v9.0.0-beta.2', re)).toBe(1)
+    expect(cmpVersion('v9.0.0-rc.1', 'v9.0.0-beta.2', re)).toBe(1)
+    expect(cmpVersion('v9.0.0-beta.1', 'v8.5.8', re)).toBe(1)
+    expect(
+      pickLatestTag(
+        ['v8.5.8', 'v8.5.8-20261117-b2df425', 'v9.0.0-beta.2', 'v9.0.0'],
+        re,
+        { include_pre: true }
+      )
+    ).toBe('v9.0.0')
+    expect(
+      pickLatestTag(['v8.5.8', 'v9.0.0-beta.2'], re, { include_pre: false })
+    ).toBe('v8.5.8')
+  })
+
+  test('supports postgres, mariadb, ivorysql, valkey, neon, pgadmin4, phpmyadmin tags', () => {
+    const cases = [
+      [
+        '^REL_(\\d+)_(?:(\\d+)|(ALPHA|BETA|RC)(\\d+))$',
+        ['REL_18_7', 'REL_19_BETA4', 'REL_19_RC2', 'REL_19_0'],
+        'REL_19_0'
+      ],
+      [
+        '^mariadb-(\\d+)\\.(\\d+)\\.(\\d+)$',
+        ['mariadb-11.8.2', 'mariadb-11.8.10', 'mariadb-13.2.1'],
+        'mariadb-13.2.1'
+      ],
+      [
+        '^IvorySQL_(\\d+)\\.(\\d+)(?:\\.(\\d+))?$',
+        ['IvorySQL_4.5.3', 'IvorySQL_5.6', 'IvorySQL_6.0'],
+        'IvorySQL_6.0'
+      ],
+      [
+        '^(\\d+)\\.(\\d+)\\.(\\d+)(?:-(alpha|beta|rc)\\.?(\\d+))?$',
+        ['9.0.0', '9.2.0-rc2', '9.2.1'],
+        '9.2.1'
+      ],
+      [
+        '^release-proxy-(\\d+)$',
+        ['release-proxy-8481', 'release-proxy-8853'],
+        'release-proxy-8853'
+      ],
+      ['^REL-(\\d+)_(\\d+)$', ['REL-9_9', 'REL-9_19'], 'REL-9_19'],
+      [
+        '^RELEASE_(\\d+)_(\\d+)_(\\d+)(?:(ALPHA|BETA|RC)(\\d+))?$',
+        ['RELEASE_5_2_0RC1', 'RELEASE_5_2_0', 'RELEASE_5_2_3'],
+        'RELEASE_5_2_3'
+      ]
+    ]
+    for (const [re, tag_li, expected] of cases) {
+      expect(pickLatestTag(tag_li, re, { include_pre: true })).toBe(expected)
+    }
+    expect(parseVersion('unrelated-tag', '^v(\\d+)\\.(\\d+)\\.(\\d+)$')).toBeNull()
+  })
+
+  test('parses git ls-remote stdout cleanly', () => {
+    const out = [
+      'abc123\trefs/tags/v8.5.8',
+      'def456\trefs/tags/v8.5.8^{}',
+      '999000\trefs/tags/v9.0.0-beta.1'
+    ].join('\n')
+    expect(parseLsRemoteTags(out)).toEqual(['v8.5.8', 'v9.0.0-beta.1'])
+  })
+
+  test('flattens multi-level manifest and filters by prefix group or rel_path', () => {
+    const doc = parseNt(
+      readFileSync(join(import.meta.dirname, '..', 'manifest.nt'), 'utf8')
+    )
+    expect(flattenManifest(doc)).toHaveLength(21)
+    expect(flattenManifest(doc, { group: 'eco' })).toHaveLength(10)
+    expect(flattenManifest(doc, { group: 'eco/admin' })).toHaveLength(2)
+    expect(flattenManifest(doc, { group: 'competitor', only: 'tidb' })[0].rel_path).toBe(
+      'competitor/tidb'
+    )
+    expect(flattenManifest(doc, { only: 'eco/app/bullmq' })[0].name).toBe('bullmq')
+    expect(() => flattenManifest(doc, { only: 'nonexistent' })).toThrow()
+  })
+
+  test('builds structured prompt without markdown bold markers', () => {
+    const doc = parseNt(
+        readFileSync(join(import.meta.dirname, '..', 'manifest.nt'), 'utf8')
+      ),
+      pg = flattenManifest(doc, { group: 'protocol', only: 'postgres' })[0],
+      prompt = buildUpgradePrompt({
+        entry: pg,
+        from_tag: 'REL_18_0',
+        to_tag: 'REL_19_0',
+        repo_dir: '/tmp/ref/protocol/postgres',
+        diff_summary: {
+          commit_log: '1111 Add ON CONFLICT DO SELECT',
+          diff_stat: 'src/backend/parser/gram.y | 12 +++',
+          patch: '+on_conflict_select',
+          truncated: false
+        },
+        converter_results: [{ cmd: 'pg/tool/pgConvert.js', status: 'ok', detail: 'ok' }]
+      })
+    expect(prompt).toContain('可借鉴实现')
+    expect(prompt).toContain('协议/SQL 语义变更')
+    expect(prompt).toContain('新增错误码与元数据')
+    expect(prompt).toContain('兼容性回归/测试缺口')
+    expect(prompt).toContain('对 AnyDB 无影响可忽略项')
+    expect(prompt).not.toContain('**')
+  })
+
+  test('marks missing Wave 6 converters as pending_wave6', () => {
+    const res_li = runConverters({
+      entry: {
+        name: 'mariadb',
+        rel_path: 'protocol/mariadb',
+        converters: ['mariadb/tool/nonexistentConvert.js']
+      },
+      compat_root: join(import.meta.dirname, '..', '..', 'compat'),
+      ref_root: '/tmp'
+    })
+    expect(res_li).toHaveLength(1)
+    expect(res_li[0].status).toBe('pending_wave6')
+  })
+})
+
+describe('upgrade.js CLI end-to-end checkout and apply on multi-level git fixture', () => {
+  test('checks out pinned tag and applies upgrade cleanly', () => {
+    const work = makeTmpDir('anydb-ref-test-'),
+      upstream = join(work, 'upstream'),
+      ref_root = join(work, 'ref'),
+      compat_root = join(work, 'compat'),
+      prompt_dir = join(work, 'prompts'),
+      manifest_path = join(ref_root, 'manifest.nt')
+
+    mkdirSync(join(upstream, 'src'), { recursive: true })
+    mkdirSync(ref_root, { recursive: true })
+    mkdirSync(join(compat_root, 'tool'), { recursive: true })
+
+    gitOk(['init', '-q'], upstream)
+    gitOk(['config', 'user.email', 'test@anydb.run'], upstream)
+    gitOk(['config', 'user.name', 'AnyDB Test'], upstream)
+    writeFileSync(join(upstream, 'src', 'parser.c'), 'int v = 1;\n')
+    gitOk(['add', '.'], upstream)
+    gitOk(['commit', '-q', '-m', 'init v1.0.0'], upstream)
+    gitOk(['tag', 'v1.0.0'], upstream)
+
+    writeFileSync(
+      join(upstream, 'src', 'parser.c'),
+      'int v = 2;\n// new SELECT clause\n'
+    )
+    gitOk(['add', '.'], upstream)
+    gitOk(['commit', '-q', '-m', 'feat: support v1.1.0 clause'], upstream)
+    gitOk(['tag', 'v1.1.0'], upstream)
+
+    const marker_out = join(compat_root, 'converted.txt')
+    writeFileSync(
+      join(compat_root, 'tool', 'dummyConvert.js'),
+      `import { writeFileSync } from 'node:fs'\nwriteFileSync(${JSON.stringify(marker_out)}, process.env.UPSTREAM_SOURCE ?? '')\n`
+    )
+
+    writeFileSync(
+      manifest_path,
+      dumpNt({
+        eco: {
+          app: {
+            demo: {
+              repo: upstream,
+              tag_re: '^v(\\d+)\\.(\\d+)\\.(\\d+)$',
+              pinned: 'v1.0.0',
+              focus_paths: ['src/'],
+              converters: ['tool/dummyConvert.js', 'tool/futureWave6.js']
+            }
+          }
+        }
+      })
+    )
+
+    const script_path = join(import.meta.dirname, 'upgrade.js'),
+      checkout_run = spawnSync(
+        'bun',
+        [
+          script_path,
+          'checkout',
+          '--manifest',
+          manifest_path,
+          '--ref-root',
+          ref_root,
+          '--json'
+        ],
+        { encoding: 'utf8' }
+      )
+    expect(checkout_run.status).toBe(0)
+    const co_out = JSON.parse(checkout_run.stdout)
+    expect(co_out[0].rel_path).toBe('eco/app/demo')
+    expect(readFileSync(join(ref_root, 'eco', 'app', 'demo', 'src', 'parser.c'), 'utf8')).toBe(
+      'int v = 1;\n'
+    )
+
+    const apply_run = spawnSync(
+      'bun',
+      [
+        script_path,
+        'apply',
+        '--manifest',
+        manifest_path,
+        '--ref-root',
+        ref_root,
+        '--prompt-dir',
+        prompt_dir,
+        '--compat-root',
+        compat_root,
+        '--json'
+      ],
+      { encoding: 'utf8' }
+    )
+    expect(apply_run.status).toBe(0)
+    const report = JSON.parse(apply_run.stdout)
+    expect(report).toHaveLength(1)
+    expect(report[0].status).toBe('upgraded')
+    expect(report[0].rel_path).toBe('eco/app/demo')
+    expect(existsSync(report[0].prompt_path)).toBe(true)
+
+    const prompt_text = readFileSync(report[0].prompt_path, 'utf8')
+    expect(prompt_text).toContain('v1.0.0 -> v1.1.0')
+    expect(prompt_text).toContain('+int v = 2;')
+    expect(prompt_text).not.toContain('**')
+
+    expect(readFileSync(marker_out, 'utf8')).toBe(join(ref_root, 'eco', 'app', 'demo'))
+    const updated_nt = parseNt(readFileSync(manifest_path, 'utf8'))
+    expect(updated_nt.eco.app.demo.pinned).toBe('v1.1.0')
+  })
+})
