@@ -21,18 +21,37 @@ const REF_ROOT = resolve(import.meta.dirname, '..'),
   MAX_LOG_LINES = 60
 
 const execGit = (args, cwd = REF_ROOT) => {
-  const res = spawnSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-    maxBuffer: 16 * 1024 * 1024
-  })
-  return {
-    ok: res.status === 0,
-    code: res.status ?? 1,
-    stdout: res.stdout ?? '',
-    stderr: res.stderr ?? ''
+    const res = spawnSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      maxBuffer: 16 * 1024 * 1024
+    })
+    return {
+      ok: res.status === 0,
+      code: res.status ?? 1,
+      stdout: res.stdout ?? '',
+      stderr: res.stderr ?? ''
+    }
+  },
+  execGitAsync = async (args, cwd = REF_ROOT) => {
+    const proc = Bun.spawn(['git', ...args], {
+        cwd,
+        stdout: 'pipe',
+        stderr: 'pipe',
+        env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }
+      }),
+      [status, stdout, stderr] = await Promise.all([
+        proc.exited,
+        new Response(proc.stdout).text(),
+        new Response(proc.stderr).text()
+      ])
+    return {
+      ok: status === 0,
+      status,
+      stdout,
+      stderr
+    }
   }
-}
 
 export const parseVersion = (tag, tag_re) => {
   const re = tag_re instanceof RegExp ? tag_re : new RegExp(tag_re),
@@ -237,6 +256,41 @@ const hasLocalTag = (repo_dir, tag) =>
       if (attempt < 3) sleepMs(attempt * 1500)
     }
     throw new Error(`git fetch tag ${tag} failed: ${last_err}`)
+  },
+  hasLocalTagAsync = async (repo_dir, tag) =>
+    Boolean(tag) &&
+    (
+      await execGitAsync(
+        ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}^{commit}`],
+        repo_dir
+      )
+    ).ok,
+  fetchTagRefAsync = async (repo_dir, tag, shallow = false) => {
+    if (!tag) return
+    const refspec = `refs/tags/${tag}:refs/tags/${tag}`,
+      primary = shallow
+        ? ['fetch', '--depth', '1', '--no-tags', '--force', 'origin', refspec]
+        : [
+            'fetch',
+            '--filter=blob:none',
+            '--no-tags',
+            '--force',
+            'origin',
+            refspec
+          ]
+    let last_err = ''
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      let res = await execGitAsync(primary, repo_dir)
+      if (!res.ok)
+        res = await execGitAsync(
+          ['fetch', '--no-tags', '--force', 'origin', refspec],
+          repo_dir
+        )
+      if (res.ok) return
+      last_err = res.stderr.trim()
+      if (attempt < 3) await new Promise((r) => setTimeout(r, attempt * 1500))
+    }
+    throw new Error(`git fetch tag ${tag} failed: ${last_err}`)
   }
 
 export const syncRefRepo = ({
@@ -252,6 +306,33 @@ export const syncRefRepo = ({
     fetchTagRef(repo_dir, pinned)
   if (!hasLocalTag(repo_dir, target_tag)) fetchTagRef(repo_dir, target_tag)
   const co = execGit(
+    ['checkout', '--detach', '--force', `refs/tags/${target_tag}`],
+    repo_dir
+  )
+  if (!co.ok)
+    throw new Error(`git checkout ${target_tag} failed: ${co.stderr.trim()}`)
+  return repo_dir
+}
+
+export const syncRefRepoAsync = async ({
+  rel_path,
+  repo,
+  pinned,
+  target_tag,
+  ref_root,
+  shallow = false
+}) => {
+  const repo_dir = join(ref_root, rel_path)
+  initRefRepo(repo_dir, repo)
+  if (
+    pinned &&
+    pinned !== target_tag &&
+    !(await hasLocalTagAsync(repo_dir, pinned))
+  )
+    await fetchTagRefAsync(repo_dir, pinned, shallow)
+  if (!(await hasLocalTagAsync(repo_dir, target_tag)))
+    await fetchTagRefAsync(repo_dir, target_tag, shallow)
+  const co = await execGitAsync(
     ['checkout', '--detach', '--force', `refs/tags/${target_tag}`],
     repo_dir
   )
@@ -469,29 +550,48 @@ const cmdCheck = (opts) => {
   return row_li
 }
 
-const cmdCheckout = (opts) => {
+const cmdCheckout = async (opts) => {
   const nt_doc = loadManifest(opts.manifest),
     entry_li = flattenManifest(nt_doc, opts),
-    out_li = []
-  for (const entry of entry_li) {
-    const tag = opts.to && entry_li.length === 1 ? opts.to : entry.pinned,
-      repo_dir = syncRefRepo({
-        rel_path: entry.rel_path,
-        repo: entry.repo,
-        pinned: '',
-        target_tag: tag,
-        ref_root: opts.refRoot
-      })
-    out_li.push({ rel_path: entry.rel_path, tag, repo_dir })
+    out_li = new Array(entry_li.length),
+    workers = Math.min(Math.max(1, Number(opts.jobs) || 8), entry_li.length)
+  let next_idx = 0,
+    done_cnt = 0
+  const worker = async () => {
+    while (true) {
+      const idx = next_idx++
+      if (idx >= entry_li.length) return
+      const entry = entry_li[idx],
+        tag = opts.to && entry_li.length === 1 ? opts.to : entry.pinned
+      try {
+        const repo_dir = await syncRefRepoAsync({
+          rel_path: entry.rel_path,
+          repo: entry.repo,
+          pinned: '',
+          target_tag: tag,
+          ref_root: opts.refRoot,
+          shallow: true
+        })
+        out_li[idx] = { rel_path: entry.rel_path, tag, repo_dir }
+        done_cnt += 1
+        if (!opts.json)
+          process.stdout.write(
+            `[${done_cnt}/${entry_li.length}] checked out ${entry.rel_path}@${tag} -> ${repo_dir}\n`
+          )
+      } catch (err) {
+        process.exitCode = 1
+        out_li[idx] = { rel_path: entry.rel_path, tag, error: err.message }
+        done_cnt += 1
+        if (!opts.json)
+          process.stdout.write(
+            `[${done_cnt}/${entry_li.length}] FAILED ${entry.rel_path}@${tag}: ${err.message}\n`
+          )
+      }
+    }
   }
+  await Promise.all(Array.from({ length: workers }, () => worker()))
   if (opts.json) {
     process.stdout.write(JSON.stringify(out_li, null, 2) + '\n')
-  } else {
-    for (const r of out_li) {
-      process.stdout.write(
-        `checked out ${r.rel_path}@${r.tag} -> ${r.repo_dir}\n`
-      )
-    }
   }
   return out_li
 }
@@ -687,10 +787,17 @@ if (import.meta.main) {
       'checkout',
       'Checkout pinned reference tags under base/protocol/competitor/suite/bench/eco',
       (y) =>
-        y.option('to', {
-          type: 'string',
-          describe: 'Explicit tag to checkout (requires single --only entry)'
-        }),
+        y
+          .option('to', {
+            type: 'string',
+            describe: 'Explicit tag to checkout (requires single --only entry)'
+          })
+          .option('jobs', {
+            alias: 'j',
+            type: 'number',
+            default: 8,
+            describe: 'Max concurrent repo checkouts'
+          }),
       (argv) => cmdCheckout(argv)
     )
     .command(
