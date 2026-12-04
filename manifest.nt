@@ -26,7 +26,7 @@ protocol:
   postgres:
     repo: https://github.com/postgres/postgres.git
     tag_re: ^REL_(\d+)_(?:(\d+)|(ALPHA|BETA|RC)(\d+))$
-    pinned: REL_18_0
+    pinned: REL_19_0
     focus_paths:
       - src/backend/parser/
       - src/backend/catalog/
