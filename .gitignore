@@ -1,5 +1,5 @@
-.codegraph/
-node_modules/
+.codegraph
+node_modules
 /sh
 /sh/
 /skill/*
