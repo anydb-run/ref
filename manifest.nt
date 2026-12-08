@@ -1,6 +1,5 @@
 # AnyDB 外部参考与竞品仓库清单 (NestedText 格式)
-# 按 base / protocol / competitor / suite / bench / eco 分层维护，由 script/upgrade.js 追踪并在 apply 后更新 pinned
-
+# 按 base / protocol / competitor / eco 分层维护，由 script/upgrade.js 追踪并在 apply 后更新 pinned
 base:
   tikv:
     repo: https://github.com/tikv/tikv.git
@@ -15,13 +14,12 @@ base:
   pd:
     repo: https://github.com/tikv/pd.git
     tag_re: ^v(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.?(\d+))?$
-    pinned: v26.9.0
+    pinned: v26.9.1
     focus_paths:
       - pkg/tso/
       - pkg/keyspace/
       - pkg/mcs/
       - server/api/
-
 protocol:
   postgres:
     repo: https://github.com/postgres/postgres.git
@@ -75,7 +73,6 @@ protocol:
     converters:
       - valkey/tool/valkeyCmdSync.js
       - valkey/tool/valkeyConvert.js
-
 competitor:
   tidb:
     repo: https://github.com/pingcap/tidb.git
@@ -118,7 +115,6 @@ competitor:
       - src/utils/pgwire/
       - src/frontend/src/
       - src/expr/
-
 suite:
   sqllogictest_rs:
     repo: https://github.com/risinglightdb/sqllogictest-rs.git
@@ -164,7 +160,6 @@ suite:
     focus_paths:
       - src/
       - testing/
-
 bench:
   go_tpc:
     repo: https://github.com/pingcap/go-tpc.git
@@ -201,11 +196,10 @@ bench:
   memtier_benchmark:
     repo: https://github.com/RedisLabs/memtier_benchmark.git
     tag_re: ^(\d+)\.(\d+)\.(\d+)$
-    pinned: 2.6.1
+    pinned: 2.6.2
     focus_paths:
       - client.cpp
       - protocol.cpp
-
 eco:
   admin:
     pgadmin4:
@@ -225,7 +219,7 @@ eco:
     adminer:
       repo: https://github.com/vrana/adminer.git
       tag_re: ^v(\d+)\.(\d+)\.(\d+)$
-      pinned: v6.3.1
+      pinned: v6.3.2
       focus_paths:
         - adminer/drivers/
     tiny_rdm:
@@ -301,7 +295,7 @@ eco:
     ghost:
       repo: https://github.com/TryGhost/Ghost.git
       tag_re: ^v(\d+)\.(\d+)\.(\d+)$
-      pinned: v6.81.0
+      pinned: v6.81.2
       focus_paths:
         - ghost/core/core/server/data/
     directus:
@@ -314,7 +308,7 @@ eco:
     bullmq:
       repo: https://github.com/taskforcesh/bullmq.git
       tag_re: ^v(\d+)\.(\d+)\.(\d+)$
-      pinned: v6.7.12
+      pinned: v6.7.13
       focus_paths:
         - src/commands/
         - python/bullmq/commands/
@@ -360,13 +354,13 @@ eco:
     sqlalchemy:
       repo: https://github.com/sqlalchemy/sqlalchemy.git
       tag_re: ^rel_(\d+)_(\d+)_(\d+)$
-      pinned: rel_2_1_9
+      pinned: rel_2_1_10
       focus_paths:
         - lib/sqlalchemy/dialects/oracle/
         - test/dialect/oracle/
     hibernate_orm:
       repo: https://github.com/hibernate/hibernate-orm.git
       tag_re: ^(\d+)\.(\d+)\.(\d+)$
-      pinned: 7.4.17
+      pinned: 7.4.18
       focus_paths:
         - hibernate-core/src/main/java/org/hibernate/dialect/OracleDialect.java
