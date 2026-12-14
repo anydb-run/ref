@@ -3,23 +3,27 @@
 base:
   tikv:
     repo: https://github.com/tikv/tikv.git
-    source_ref: v9.0.0-beta.2.pre
-    pinned: 423f4d2cc66d02fe080fd41e1d21c508379bf033
+    source_ref: master
+    pinned: f259d419080a9982b96abfb49472dee9914144e2
     focus_paths:
       - components/raftstore-v2/
       - components/tikv_kv/
       - components/txn_types/
+      - components/api_version/
+      - src/server/service/
       - src/storage/
       - src/coprocessor/
   pd:
     repo: https://github.com/tikv/pd.git
-    source_ref: v9.0.0-beta.2.pre
-    pinned: c546b9c4141dc12ab71fb2323bda52f73b1f7716
+    source_ref: master
+    pinned: 9bb55e9acb1ec70bb748d7e6d68b8dc487636ecf
     focus_paths:
       - pkg/tso/
       - pkg/keyspace/
       - pkg/mcs/
       - server/api/
+      - server/gc_service.go
+      - client/clients/tso/
 protocol:
   postgres:
     repo: https://github.com/postgres/postgres.git
@@ -76,13 +80,18 @@ protocol:
 competitor:
   tidb:
     repo: https://github.com/pingcap/tidb.git
-    source_ref: release-nextgen-26.3.9-20261207
-    pinned: 029f8b66fbc8e0b4af46f14602d0c104bcf6daca
+    source_ref: master
+    pinned: 832275027ff7d722eaab1858291ec5e5b7f3045e
     focus_paths:
       - pkg/parser/
       - pkg/planner/
       - pkg/executor/
       - pkg/tablecodec/
+      - pkg/store/
+      - pkg/metaservice/
+      - pkg/infoschema/
+      - pkg/ddl/
+      - pkg/kv/
       - pkg/types/
   kvrocks:
     repo: https://github.com/apache/kvrocks.git

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "bun test script",
+    "test": "bun test ./script/",
     "check": "bun script/upgrade.js check"
   },
   "devDependencies": {

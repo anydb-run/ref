@@ -6,8 +6,6 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import yargs from 'yargs'
-import { hideBin } from 'yargs/helpers'
 import { dumpNt, parseNt } from './nt.js'
 
 const REF_ROOT = resolve(import.meta.dirname, '..'),
@@ -320,16 +318,63 @@ export const syncRefRepo = ({
   return repo_dir
 }
 
+// A shallow checkout cannot prove ancestry. Record only commits installed by
+// this tool and never replace a different local branch tip.
+const managedRef = 'refs/anydb/pinned'
+const gitText = async (dir, ...args) => {
+  const result = await execGitAsync(args, dir)
+  if (!result.ok) throw new Error(`${dir}: git ${args[0]}: ${result.stderr.trim()}`)
+  return result.stdout.trim()
+}
+
+const checkoutPinned = async (dir, sha, branch) => {
+  if (!isCommit(sha)) throw new Error(`${dir}: invalid pinned commit ${sha}`)
+  const git = (...args) => gitText(dir, ...args)
+  if (await git('status', '--porcelain'))
+    throw new Error(`${dir}: local changes, refusing to switch`)
+  const current = await git('branch', '--show-current')
+  if (current && current !== branch && (await execGitAsync(['rev-parse', '--verify', 'HEAD'], dir)).ok)
+    throw new Error(`${dir}: unexpected branch ${current}`)
+  const tip = await git('for-each-ref', '--format=%(objectname)', `refs/heads/${branch}`)
+  if (tip && tip !== sha && tip !== await git('for-each-ref', '--format=%(objectname)', managedRef))
+    throw new Error(`${dir}: unmanaged branch tip ${tip}`)
+  if (!(await hasLocalRevisionAsync(dir, sha)))
+    await fetchRevisionAsync(dir, sha, true)
+  if (current !== branch || tip !== sha)
+    await git('switch', '-C', branch, sha)
+  if (await git('rev-parse', 'HEAD') !== sha)
+    throw new Error(`${dir}: expected ${sha}`)
+  await git('update-ref', managedRef, sha)
+  return dir
+}
+
 export const syncRefRepoAsync = async ({
   rel_path,
   repo,
   pinned,
   target_tag,
   ref_root,
-  shallow = false
+  shallow = false,
+  source_ref = '',
+  managed = false
 }) => {
   const repo_dir = join(ref_root, rel_path)
-  initRefRepo(repo_dir, repo)
+  if ((managed || source_ref === 'master') && existsSync(join(repo_dir, '.git'))) {
+    if (await gitText(repo_dir, 'remote', 'get-url', 'origin') !== repo)
+      throw new Error(`${repo_dir}: unexpected origin`)
+  } else {
+    initRefRepo(repo_dir, repo)
+  }
+  if (source_ref === 'master') return checkoutPinned(repo_dir, target_tag, source_ref)
+  if (managed) {
+    if (await gitText(repo_dir, 'status', '--porcelain'))
+      throw new Error(`${repo_dir}: local changes, refusing to switch`)
+    const head = await gitText(repo_dir, 'rev-parse', 'HEAD')
+    const target = await execGitAsync(['rev-parse', '--verify', `${revision(target_tag)}^{commit}`], repo_dir)
+    if (target.ok && target.stdout.trim() === head) return repo_dir
+    if (await gitText(repo_dir, 'branch', '--show-current'))
+      throw new Error(`${repo_dir}: unexpected branch for pinned tag`)
+  }
   if (
     pinned &&
     pinned !== target_tag &&
@@ -339,7 +384,7 @@ export const syncRefRepoAsync = async ({
   if (!(await hasLocalRevisionAsync(repo_dir, target_tag)))
     await fetchRevisionAsync(repo_dir, target_tag, shallow)
   const co = await execGitAsync(
-    ['checkout', '--detach', '--force', revision(target_tag)],
+    ['checkout', '--detach', revision(target_tag)],
     repo_dir
   )
   if (!co.ok)
@@ -513,6 +558,14 @@ const cmdCheck = (opts) => {
     row_li = []
   for (const entry of entry_li) {
     try {
+      if (entry.source_ref === 'master') {
+        const head = execGit(['ls-remote', '--exit-code', entry.repo, 'refs/heads/master'])
+        if (!head.ok) throw new Error(head.stderr.trim() || 'master missing')
+        const latest = head.stdout.split('\t')[0]
+        const has_update = latest !== entry.pinned
+        row_li.push({ ...entry, latest, has_update, status: has_update ? 'upgrade_available' : 'pinned' })
+        continue
+      }
       if (entry.source_ref) {
         row_li.push({ ...entry, latest: entry.pinned, status: 'pinned', has_update: false })
         continue
@@ -581,6 +634,7 @@ const cmdCheckout = async (opts) => {
           repo: entry.repo,
           pinned: '',
           target_tag: tag,
+          source_ref: opts.to ? '' : entry.source_ref,
           ref_root: opts.refRoot,
           shallow: true
         })
@@ -740,7 +794,8 @@ const cmdConvert = (opts) => {
 }
 
 if (import.meta.main) {
-  yargs(hideBin(process.argv))
+  const { default: yargs } = await import('yargs')
+  yargs(process.argv.slice(2))
     .scriptName('upgrade.js')
     .option('manifest', {
       type: 'string',

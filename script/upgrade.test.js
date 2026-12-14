@@ -317,3 +317,40 @@ test('checks out a pinned SHA after its branch moves, then switches to a tag', a
   syncRefRepo({ ...config, target_tag: sha })
   expect(gitOk(['rev-parse', 'HEAD'], path)).toBe(sha)
 })
+
+test('sync keeps master on the reviewed commit, follows new pins and preserves local work', async () => {
+  const { syncReference } = await import('./sync.js')
+  const root = makeTmpDir('ref-sync-'),
+    repo = join(root, 'upstream'),
+    dest = join(root, 'base/demo'),
+    pin = (sha) => writeFileSync(join(root, 'manifest.nt'), dumpNt({
+      base: { demo: { repo, source_ref: 'master', pinned: sha } }
+    })),
+    commit = (dir, message) => gitOk(['-c', 'user.name=Test', '-c', 'user.email=test@anydb.run',
+      'commit', '--allow-empty', '-m', message], dir)
+  mkdirSync(repo)
+  gitOk(['init', '-q', '-b', 'master'], repo)
+  commit(repo, 'first')
+  const first = gitOk(['rev-parse', 'HEAD'], repo)
+  commit(repo, 'second')
+  const second = gitOk(['rev-parse', 'HEAD'], repo)
+  pin(first)
+  await syncReference(root)
+  expect(gitOk(['branch', '--show-current'], dest)).toBe('master')
+  expect(gitOk(['rev-parse', 'HEAD'], dest)).toBe(first)
+  pin(second)
+  const file = join(dest, 'local')
+  writeFileSync(file, 'keep')
+  await expect(syncReference(root)).rejects.toThrow('local changes')
+  expect(readFileSync(file, 'utf8')).toBe('keep')
+  expect(gitOk(['rev-parse', 'HEAD'], dest)).toBe(first)
+  rmSync(file)
+  await syncReference(root)
+  await syncReference(root)
+  expect(gitOk(['rev-parse', 'HEAD'], dest)).toBe(second)
+  commit(dest, 'local')
+  const own = gitOk(['rev-parse', 'HEAD'], dest)
+  await expect(syncReference(root)).rejects.toThrow('unmanaged branch tip')
+  expect(gitOk(['rev-parse', 'HEAD'], dest)).toBe(own)
+  expect(gitOk(['rev-parse', 'HEAD'], repo)).toBe(second)
+})
