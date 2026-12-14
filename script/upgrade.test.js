@@ -19,7 +19,6 @@ import {
   parseVersion,
   pickLatestTag,
   runConverters,
-  syncRefRepo,
   syncRefRepoAsync
 } from './upgrade.js'
 
@@ -312,9 +311,9 @@ test('checks out a pinned SHA after its branch moves, then switches to a tag', a
   const path = await syncRefRepoAsync({ ...config, target_tag: sha, shallow: true })
   expect(gitOk(['rev-parse', 'HEAD'], path)).toBe(sha)
   expect(gitOk(['tag'], path)).toBe('')
-  syncRefRepo({ ...config, target_tag: 'v2' })
+  await syncRefRepoAsync({ ...config, target_tag: 'v2' })
   expect(gitOk(['rev-parse', 'HEAD'], path)).toBe(gitOk(['rev-parse', 'v2'], repo))
-  syncRefRepo({ ...config, target_tag: sha })
+  await syncRefRepoAsync({ ...config, target_tag: sha })
   expect(gitOk(['rev-parse', 'HEAD'], path)).toBe(sha)
 })
 
@@ -330,6 +329,8 @@ test('sync keeps master on the reviewed commit, follows new pins and preserves l
       'commit', '--allow-empty', '-m', message], dir)
   mkdirSync(repo)
   gitOk(['init', '-q', '-b', 'master'], repo)
+  writeFileSync(join(repo, 'tracked'), 'first')
+  gitOk(['add', 'tracked'], repo)
   commit(repo, 'first')
   const first = gitOk(['rev-parse', 'HEAD'], repo)
   commit(repo, 'second')
@@ -338,6 +339,7 @@ test('sync keeps master on the reviewed commit, follows new pins and preserves l
   await syncReference(root)
   expect(gitOk(['branch', '--show-current'], dest)).toBe('master')
   expect(gitOk(['rev-parse', 'HEAD'], dest)).toBe(first)
+  expect(readFileSync(join(dest, 'tracked'), 'utf8')).toBe('first')
   pin(second)
   const file = join(dest, 'local')
   writeFileSync(file, 'keep')
@@ -353,4 +355,34 @@ test('sync keeps master on the reviewed commit, follows new pins and preserves l
   await expect(syncReference(root)).rejects.toThrow('unmanaged branch tip')
   expect(gitOk(['rev-parse', 'HEAD'], dest)).toBe(own)
   expect(gitOk(['rev-parse', 'HEAD'], repo)).toBe(second)
+}, 30_000)
+
+test('storage references pin full commits on master', () => {
+  const entries = flattenManifest(parseNt(readFileSync(join(import.meta.dir, '../manifest.nt'), 'utf8')))
+  for (const path of ['base/pd', 'base/tikv', 'competitor/tidb']) {
+    const entry = entries.find(({ rel_path }) => rel_path === path)
+    expect(entry.source_ref).toBe('master')
+    expect(entry.pinned).toMatch(/^[a-f0-9]{40}$/)
+  }
 })
+
+test('tag sync rejects edits and retains unreferenced detached commits', async () => {
+  const root = makeTmpDir('ref-detached-'), repo = join(root, 'upstream')
+  mkdirSync(repo)
+  gitOk(['init', '-q'], repo)
+  const commit = dir => gitOk(['-c', 'user.name=Test', '-c', 'user.email=test@anydb.run',
+    'commit', '--allow-empty', '-m', 'change'], dir)
+  commit(repo)
+  gitOk(['-c', 'user.name=Test', '-c', 'user.email=test@anydb.run', 'tag', '-a', 'v1', '-m', 'release'], repo)
+  const config = { ref_root: root, repo, rel_path: 'base/demo', target_tag: 'v1', shallow: true }
+  const dir = await syncRefRepoAsync(config)
+  const file = join(dir, 'draft')
+  writeFileSync(file, 'local')
+  await expect(syncRefRepoAsync(config)).rejects.toThrow('local changes')
+  rmSync(file)
+  commit(dir)
+  const head = gitOk(['rev-parse', 'HEAD'], dir)
+  await syncRefRepoAsync(config)
+  expect(gitOk(['rev-parse', 'HEAD'], dir)).toBe(gitOk(['rev-parse', 'HEAD'], repo))
+  expect(gitOk(['rev-parse', `refs/anydb/saved/${head}`], dir)).toBe(head)
+}, 30_000)

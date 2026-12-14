@@ -11,8 +11,7 @@ export async function syncReference(root) {
     const { rel_path, source_ref, repo, pinned } = entry
     if (!source_ref && !existsSync(join(root, rel_path, '.git'))) continue
     await syncRefRepoAsync({
-      rel_path, repo, source_ref, target_tag: pinned, ref_root: root, shallow: true,
-      managed: true
+      rel_path, repo, source_ref, target_tag: pinned, ref_root: root, shallow: true
     })
     console.log(`ref/${rel_path} @ ${pinned}`)
   }
