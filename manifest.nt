@@ -3,8 +3,8 @@
 base:
   tikv:
     repo: https://github.com/tikv/tikv.git
-    tag_re: ^v(9)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.?(\d+))?$
-    pinned: v9.0.0-beta.1
+    source_ref: v9.0.0-beta.2.pre
+    pinned: 423f4d2cc66d02fe080fd41e1d21c508379bf033
     focus_paths:
       - components/raftstore-v2/
       - components/tikv_kv/
@@ -13,8 +13,8 @@ base:
       - src/coprocessor/
   pd:
     repo: https://github.com/tikv/pd.git
-    tag_re: ^v(9)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.?(\d+))?$
-    pinned: v9.0.0-beta.1
+    source_ref: v9.0.0-beta.2.pre
+    pinned: c546b9c4141dc12ab71fb2323bda52f73b1f7716
     focus_paths:
       - pkg/tso/
       - pkg/keyspace/
@@ -76,8 +76,8 @@ protocol:
 competitor:
   tidb:
     repo: https://github.com/pingcap/tidb.git
-    tag_re: ^v(9)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.?(\d+))?$
-    pinned: v9.0.0-beta.1
+    source_ref: release-nextgen-26.3.9-20261207
+    pinned: 029f8b66fbc8e0b4af46f14602d0c104bcf6daca
     focus_paths:
       - pkg/parser/
       - pkg/planner/

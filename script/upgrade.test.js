@@ -18,7 +18,9 @@ import {
   parseLsRemoteTags,
   parseVersion,
   pickLatestTag,
-  runConverters
+  runConverters,
+  syncRefRepo,
+  syncRefRepoAsync
 } from './upgrade.js'
 
 const TMP_DIR_LI = [],
@@ -293,4 +295,25 @@ describe('upgrade.js CLI end-to-end checkout and apply on multi-level git fixtur
     const updated_nt = parseNt(readFileSync(manifest_path, 'utf8'))
     expect(updated_nt.eco.app.demo.pinned).toBe('v1.1.0')
   })
+})
+
+test('checks out a pinned SHA after its branch moves, then switches to a tag', async () => {
+  const work = makeTmpDir('ref-pin-'),
+    repo = join(work, 'upstream'),
+    config = { repo, rel_path: 'base/demo', ref_root: join(work, 'ref') },
+    commit = (msg) => gitOk(['-c', 'user.name=Test', '-c', 'user.email=test@anydb.run',
+      'commit', '--allow-empty', '-m', msg], repo)
+  mkdirSync(repo)
+  gitOk(['init', '-q'], repo)
+  commit('pin')
+  const sha = gitOk(['rev-parse', 'HEAD'], repo)
+  commit('move')
+  gitOk(['tag', 'v2'], repo)
+  const path = await syncRefRepoAsync({ ...config, target_tag: sha, shallow: true })
+  expect(gitOk(['rev-parse', 'HEAD'], path)).toBe(sha)
+  expect(gitOk(['tag'], path)).toBe('')
+  syncRefRepo({ ...config, target_tag: 'v2' })
+  expect(gitOk(['rev-parse', 'HEAD'], path)).toBe(gitOk(['rev-parse', 'v2'], repo))
+  syncRefRepo({ ...config, target_tag: sha })
+  expect(gitOk(['rev-parse', 'HEAD'], path)).toBe(sha)
 })

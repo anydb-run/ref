@@ -157,6 +157,7 @@ const collectEntries = (node, prefix_li, out_li) => {
       group,
       name,
       repo: node.repo,
+      source_ref: String(node.source_ref ?? ''),
       tag_re: String(node.tag_re ?? ''),
       pinned: String(node.pinned ?? ''),
       focus_paths: Array.isArray(node.focus_paths) ? node.focus_paths : [],
@@ -222,17 +223,22 @@ const initRefRepo = (repo_dir, repo_url) => {
   if (!set_url.ok) execGit(['remote', 'add', 'origin', repo_url], repo_dir)
 }
 
-const hasLocalTag = (repo_dir, tag) =>
+// Immutable commits can come from a branch or a tag. Never invent local tags.
+const isCommit = (ref) => /^[0-9a-f]{40}$/.test(ref),
+  revision = (ref) => isCommit(ref) ? ref : `refs/tags/${ref}`,
+  fetchSpec = (ref) => isCommit(ref) ? ref : `${revision(ref)}:${revision(ref)}`
+
+const hasLocalRevision = (repo_dir, tag) =>
     Boolean(tag) &&
     execGit(
-      ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}^{commit}`],
+      ['rev-parse', '--verify', '--quiet', `${revision(tag)}^{commit}`],
       repo_dir
     ).ok,
   sleepMs = (ms) =>
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms),
-  fetchTagRef = (repo_dir, tag) => {
+  fetchRevision = (repo_dir, tag) => {
     if (!tag) return
-    const refspec = `refs/tags/${tag}:refs/tags/${tag}`
+    const refspec = fetchSpec(tag)
     let last_err = ''
     for (let attempt = 1; attempt <= 3; attempt++) {
       let res = execGit(
@@ -255,19 +261,19 @@ const hasLocalTag = (repo_dir, tag) =>
       last_err = res.stderr.trim()
       if (attempt < 3) sleepMs(attempt * 1500)
     }
-    throw new Error(`git fetch tag ${tag} failed: ${last_err}`)
+    throw new Error(`git fetch ${tag} failed: ${last_err}`)
   },
-  hasLocalTagAsync = async (repo_dir, tag) =>
+  hasLocalRevisionAsync = async (repo_dir, tag) =>
     Boolean(tag) &&
     (
       await execGitAsync(
-        ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}^{commit}`],
+        ['rev-parse', '--verify', '--quiet', `${revision(tag)}^{commit}`],
         repo_dir
       )
     ).ok,
-  fetchTagRefAsync = async (repo_dir, tag, shallow = false) => {
+  fetchRevisionAsync = async (repo_dir, tag, shallow = false) => {
     if (!tag) return
-    const refspec = `refs/tags/${tag}:refs/tags/${tag}`,
+    const refspec = fetchSpec(tag),
       primary = shallow
         ? ['fetch', '--depth', '1', '--no-tags', '--force', 'origin', refspec]
         : [
@@ -290,7 +296,7 @@ const hasLocalTag = (repo_dir, tag) =>
       last_err = res.stderr.trim()
       if (attempt < 3) await new Promise((r) => setTimeout(r, attempt * 1500))
     }
-    throw new Error(`git fetch tag ${tag} failed: ${last_err}`)
+    throw new Error(`git fetch ${tag} failed: ${last_err}`)
   }
 
 export const syncRefRepo = ({
@@ -302,11 +308,11 @@ export const syncRefRepo = ({
 }) => {
   const repo_dir = join(ref_root, rel_path)
   initRefRepo(repo_dir, repo)
-  if (pinned && pinned !== target_tag && !hasLocalTag(repo_dir, pinned))
-    fetchTagRef(repo_dir, pinned)
-  if (!hasLocalTag(repo_dir, target_tag)) fetchTagRef(repo_dir, target_tag)
+  if (pinned && pinned !== target_tag && !hasLocalRevision(repo_dir, pinned))
+    fetchRevision(repo_dir, pinned)
+  if (!hasLocalRevision(repo_dir, target_tag)) fetchRevision(repo_dir, target_tag)
   const co = execGit(
-    ['checkout', '--detach', '--force', `refs/tags/${target_tag}`],
+    ['checkout', '--detach', '--force', revision(target_tag)],
     repo_dir
   )
   if (!co.ok)
@@ -327,13 +333,13 @@ export const syncRefRepoAsync = async ({
   if (
     pinned &&
     pinned !== target_tag &&
-    !(await hasLocalTagAsync(repo_dir, pinned))
+    !(await hasLocalRevisionAsync(repo_dir, pinned))
   )
-    await fetchTagRefAsync(repo_dir, pinned, shallow)
-  if (!(await hasLocalTagAsync(repo_dir, target_tag)))
-    await fetchTagRefAsync(repo_dir, target_tag, shallow)
+    await fetchRevisionAsync(repo_dir, pinned, shallow)
+  if (!(await hasLocalRevisionAsync(repo_dir, target_tag)))
+    await fetchRevisionAsync(repo_dir, target_tag, shallow)
   const co = await execGitAsync(
-    ['checkout', '--detach', '--force', `refs/tags/${target_tag}`],
+    ['checkout', '--detach', '--force', revision(target_tag)],
     repo_dir
   )
   if (!co.ok)
@@ -507,6 +513,10 @@ const cmdCheck = (opts) => {
     row_li = []
   for (const entry of entry_li) {
     try {
+      if (entry.source_ref) {
+        row_li.push({ ...entry, latest: entry.pinned, status: 'pinned', has_update: false })
+        continue
+      }
       const tag_li = listRemoteTags(entry.repo),
         latest = pickLatestTag(tag_li, entry.tag_re, { include_pre: opts.pre })
       if (!latest) {
@@ -543,7 +553,9 @@ const cmdCheck = (opts) => {
         ? `UPGRADE ${r.pinned} -> ${r.latest}`
         : r.status === 'error'
           ? `ERROR (${r.error})`
-          : `CURRENT (${r.pinned})`
+          : r.status === 'pinned'
+            ? `PINNED (${r.source_ref} @ ${r.pinned})`
+            : `CURRENT (${r.pinned})`
       process.stdout.write(`[${r.group}] ${r.name.padEnd(12)} ${mark}\n`)
     }
   }
@@ -603,6 +615,10 @@ const cmdApply = (opts) => {
   let dirty_manifest = false
 
   for (const entry of entry_li) {
+    if (entry.source_ref) {
+      report_li.push({ name: entry.name, status: 'pinned', from_tag: entry.pinned })
+      continue
+    }
     const target_tag =
       opts.to && entry_li.length === 1
         ? opts.to
