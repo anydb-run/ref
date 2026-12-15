@@ -6,7 +6,7 @@ base:
     upstream: https://github.com/tikv/tikv.git
     upstream_pinned: f259d419080a9982b96abfb49472dee9914144e2
     source_ref: master
-    pinned: 355457c977ed7e65f87139b0bebf2390a3da093c
+    pinned: f1e4804622c548ae8b6fe0349659bd684fadc6f7
     focus_paths:
       - components/raftstore-v2/
       - components/tikv_kv/
