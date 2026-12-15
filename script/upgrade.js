@@ -309,6 +309,14 @@ export const syncRefRepoAsync = async ({
   if (!(await hasLocalRevisionAsync(dir, target_tag)))
     await fetchRevisionAsync(dir, target_tag, shallow)
 
+  if (upstream && branch) {
+    // A depth-one fetch cannot prove ancestry. Mirror only the remote-tracking
+    // ref here. The local branch still requires the managed-tip check below.
+    const tracking = `refs/remotes/origin/${branch}`
+    if (await branchTip(dir, managedRef) !== target_tag || !await branchTip(dir, tracking))
+      await git('fetch', '--no-tags', '--depth=1', 'origin', `+refs/heads/${branch}:${tracking}`)
+  }
+
   // Resolve annotated tags and check the worktree after the network round trip.
   const sha = await git('rev-parse', '--verify', `${revision(target_tag)}^{commit}`)
   const head = await branchTip(dir, 'HEAD')
@@ -327,8 +335,6 @@ export const syncRefRepoAsync = async ({
     const tip = await branchTip(dir, ref)
     if (tip && tip !== sha && tip !== previous)
       throw new Error(`${dir}: unmanaged branch tip ${tip}`)
-    if (upstream && (tip !== sha || !await branchTip(dir, `refs/remotes/origin/${branch}`)))
-      await git('fetch', '--no-tags', '--depth=1', 'origin', `refs/heads/${branch}:refs/remotes/origin/${branch}`)
     if (tip !== sha) {
       if (current === branch) await git('switch', '--detach', head || sha)
       // Compare and swap instead of resetting a branch another process advanced.

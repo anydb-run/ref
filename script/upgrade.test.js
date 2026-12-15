@@ -402,16 +402,21 @@ test('migrates a clean managed origin to the fork and keeps the reviewed commit'
   const pinned = commit(repo, 'downstream')
   const latest = commit(repo, 'unreviewed')
   const opts = { ref_root: root, rel_path: 'base/tikv', source_ref: 'master', shallow: true }
-  const dest = await syncRefRepoAsync({ ...opts, repo: upstream, target_tag: first })
-  const sync = () => syncRefRepoAsync({ ...opts, repo, upstream, target_tag: pinned })
+  // file:// honors depth even on local clones. Simulate a tracked shallow master.
+  const official = 'file://' + upstream
+  const dest = await syncRefRepoAsync({ ...opts, repo: official, target_tag: first })
+  gitOk(['update-ref', 'refs/remotes/origin/master', first], dest)
+  const sync = () => syncRefRepoAsync({
+    ...opts, repo: 'file://' + repo, upstream: official, target_tag: pinned
+  })
   writeFileSync(join(dest, 'local'), 'keep')
   await expect(sync()).rejects.toThrow('dirty checkout')
-  expect(gitOk(['remote', 'get-url', 'origin'], dest)).toBe(upstream)
+  expect(gitOk(['remote', 'get-url', 'origin'], dest)).toBe(official)
   rmSync(join(dest, 'local'))
   await sync()
   await sync()
-  expect(gitOk(['remote', 'get-url', 'origin'], dest)).toBe(repo)
-  expect(gitOk(['remote', 'get-url', 'upstream'], dest)).toBe(upstream)
+  expect(gitOk(['remote', 'get-url', 'origin'], dest)).toBe('file://' + repo)
+  expect(gitOk(['remote', 'get-url', 'upstream'], dest)).toBe(official)
   expect(gitOk(['rev-parse', 'HEAD'], dest)).toBe(pinned)
   expect(gitOk(['rev-parse', '@{upstream}'], dest)).toBe(latest)
   gitOk(['remote', 'set-url', 'origin', join(root, 'unrelated')], dest)
