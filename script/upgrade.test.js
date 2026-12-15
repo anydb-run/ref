@@ -386,3 +386,35 @@ test('tag sync rejects edits and retains unreferenced detached commits', async (
   expect(gitOk(['rev-parse', 'HEAD'], dir)).toBe(gitOk(['rev-parse', 'HEAD'], repo))
   expect(gitOk(['rev-parse', `refs/anydb/saved/${head}`], dir)).toBe(head)
 }, 30_000)
+
+test('migrates a clean managed origin to the fork and keeps the reviewed commit', async () => {
+  const root = makeTmpDir('ref-fork-')
+  const upstream = join(root, 'official')
+  const repo = join(root, 'fork')
+  const commit = (dir, message) => {
+    gitOk(['-c', 'user.name=Test', '-c', 'user.email=test@anydb.run',
+      'commit', '--allow-empty', '-m', message], dir)
+    return gitOk(['rev-parse', 'HEAD'], dir)
+  }
+  gitOk(['init', '-q', '-b', 'master', upstream], root)
+  const first = commit(upstream, 'official')
+  gitOk(['clone', '-q', upstream, repo], root)
+  const pinned = commit(repo, 'downstream')
+  const latest = commit(repo, 'unreviewed')
+  const opts = { ref_root: root, rel_path: 'base/tikv', source_ref: 'master', shallow: true }
+  const dest = await syncRefRepoAsync({ ...opts, repo: upstream, target_tag: first })
+  const sync = () => syncRefRepoAsync({ ...opts, repo, upstream, target_tag: pinned })
+  writeFileSync(join(dest, 'local'), 'keep')
+  await expect(sync()).rejects.toThrow('dirty checkout')
+  expect(gitOk(['remote', 'get-url', 'origin'], dest)).toBe(upstream)
+  rmSync(join(dest, 'local'))
+  await sync()
+  await sync()
+  expect(gitOk(['remote', 'get-url', 'origin'], dest)).toBe(repo)
+  expect(gitOk(['remote', 'get-url', 'upstream'], dest)).toBe(upstream)
+  expect(gitOk(['rev-parse', 'HEAD'], dest)).toBe(pinned)
+  expect(gitOk(['rev-parse', '@{upstream}'], dest)).toBe(latest)
+  gitOk(['remote', 'set-url', 'origin', join(root, 'unrelated')], dest)
+  await expect(sync()).rejects.toThrow('unexpected origin')
+  expect(gitOk(['rev-parse', 'HEAD'], dest)).toBe(pinned)
+}, 30_000)

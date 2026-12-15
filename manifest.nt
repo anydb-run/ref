@@ -2,9 +2,11 @@
 # 按 base / protocol / competitor / eco 分层维护，由 script/upgrade.js 追踪并在 apply 后更新 pinned
 base:
   tikv:
-    repo: https://github.com/tikv/tikv.git
+    repo: https://github.com/3tieto/tikv.git
+    upstream: https://github.com/tikv/tikv.git
+    upstream_pinned: f259d419080a9982b96abfb49472dee9914144e2
     source_ref: master
-    pinned: f259d419080a9982b96abfb49472dee9914144e2
+    pinned: 355457c977ed7e65f87139b0bebf2390a3da093c
     focus_paths:
       - components/raftstore-v2/
       - components/tikv_kv/

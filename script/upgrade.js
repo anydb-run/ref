@@ -155,6 +155,8 @@ const collectEntries = (node, prefix_li, out_li) => {
       group,
       name,
       repo: node.repo,
+      upstream: node.upstream,
+      upstream_pinned: node.upstream_pinned,
       source_ref: String(node.source_ref ?? ''),
       tag_re: String(node.tag_re ?? ''),
       pinned: String(node.pinned ?? ''),
@@ -277,7 +279,7 @@ const branchTip = async (dir, ref) => {
 }
 
 export const syncRefRepoAsync = async ({
-  rel_path, repo, pinned, target_tag, ref_root, shallow = false, source_ref = ''
+  rel_path, repo, upstream, pinned, target_tag, ref_root, shallow = false, source_ref = ''
 }) => {
   const dir = join(ref_root, rel_path)
   const branch = source_ref === 'master' ? source_ref : ''
@@ -285,8 +287,23 @@ export const syncRefRepoAsync = async ({
     throw new Error(`${dir}: invalid pinned commit ${target_tag}`)
   initRefRepo(dir, repo)
   const git = (...args) => gitText(dir, ...args)
-  if (await git('remote', 'get-url', 'origin') !== repo)
+  const origin = await git('remote', 'get-url', 'origin')
+  if (origin !== repo && origin !== upstream)
     throw new Error(`${dir}: unexpected origin`)
+  if (upstream) {
+    const remotes = (await git('remote')).split('\n')
+    if (remotes.includes('upstream') && await git('remote', 'get-url', 'upstream') !== upstream)
+      throw new Error(`${dir}: unexpected upstream`)
+    // Only migrate the managed, clean checkout of the former official origin.
+    if (origin !== repo) {
+      const head = await branchTip(dir, 'HEAD')
+      if (!branch || await git('branch', '--show-current') !== branch ||
+          !head || head !== await branchTip(dir, managedRef) || await git('status', '--porcelain'))
+        throw new Error(`${dir}: refusing to migrate an unmanaged or dirty checkout`)
+      await git('remote', 'set-url', 'origin', repo)
+    }
+    if (!remotes.includes('upstream')) await git('remote', 'add', 'upstream', upstream)
+  }
   if (pinned && pinned !== target_tag && !(await hasLocalRevisionAsync(dir, pinned)))
     await fetchRevisionAsync(dir, pinned, shallow)
   if (!(await hasLocalRevisionAsync(dir, target_tag)))
@@ -310,12 +327,16 @@ export const syncRefRepoAsync = async ({
     const tip = await branchTip(dir, ref)
     if (tip && tip !== sha && tip !== previous)
       throw new Error(`${dir}: unmanaged branch tip ${tip}`)
+    if (upstream && (tip !== sha || !await branchTip(dir, `refs/remotes/origin/${branch}`)))
+      await git('fetch', '--no-tags', '--depth=1', 'origin', `refs/heads/${branch}:refs/remotes/origin/${branch}`)
     if (tip !== sha) {
       if (current === branch) await git('switch', '--detach', head || sha)
       // Compare and swap instead of resetting a branch another process advanced.
       await git('update-ref', ref, sha, tip)
     }
     if (current !== branch || head !== sha) await git('switch', branch)
+    if (upstream && await git('for-each-ref', '--format=%(upstream)', ref) !== `refs/remotes/origin/${branch}`)
+      await git('branch', '--set-upstream-to', `origin/${branch}`, branch)
   } else if (head !== sha) {
     await git('switch', '--detach', sha)
   }
@@ -485,6 +506,13 @@ const promptFileName = (name, to_tag) => {
   return `${day}-${name}-${safe_tag}.md`
 }
 
+const masterTip = repo => {
+  const head = execGit(['ls-remote', '--exit-code', repo, 'refs/heads/master'])
+  const sha = head.stdout.split('\t')[0]
+  if (!head.ok || !isCommit(sha)) throw new Error(head.stderr.trim() || `${repo}: master missing`)
+  return sha
+}
+
 const cmdCheck = (opts) => {
   const nt_doc = loadManifest(opts.manifest),
     entry_li = flattenManifest(nt_doc, opts),
@@ -492,11 +520,11 @@ const cmdCheck = (opts) => {
   for (const entry of entry_li) {
     try {
       if (entry.source_ref === 'master') {
-        const head = execGit(['ls-remote', '--exit-code', entry.repo, 'refs/heads/master'])
-        if (!head.ok) throw new Error(head.stderr.trim() || 'master missing')
-        const latest = head.stdout.split('\t')[0]
-        const has_update = latest !== entry.pinned
-        row_li.push({ ...entry, latest, has_update, status: has_update ? 'upgrade_available' : 'pinned' })
+        const latest = masterTip(entry.repo)
+        const upstream_latest = entry.upstream ? masterTip(entry.upstream) : undefined
+        const has_update = latest !== entry.pinned || upstream_latest !== entry.upstream_pinned
+        row_li.push({ ...entry, latest, upstream_latest, has_update,
+          status: has_update ? 'upgrade_available' : 'pinned' })
         continue
       }
       if (entry.source_ref) {
@@ -536,6 +564,11 @@ const cmdCheck = (opts) => {
     process.stdout.write(JSON.stringify(row_li, null, 2) + '\n')
   } else {
     for (const r of row_li) {
+      if (r.upstream_latest) {
+        const state = (a, b) => a === b ? a : `${a} -> ${b}`
+        console.log(`[${r.group}] ${r.name} origin/master ${state(r.pinned, r.latest)} upstream/master ${state(r.upstream_pinned, r.upstream_latest)}`)
+        continue
+      }
       const mark = r.has_update
         ? `UPGRADE ${r.pinned} -> ${r.latest}`
         : r.status === 'error'
@@ -567,6 +600,7 @@ const cmdCheckout = async (opts) => {
         const repo_dir = await syncRefRepoAsync({
           rel_path: entry.rel_path,
           repo: entry.repo,
+          upstream: entry.upstream,
           pinned: '',
           target_tag: tag,
           source_ref: opts.to ? '' : entry.source_ref,
