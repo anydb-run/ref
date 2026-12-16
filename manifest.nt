@@ -126,6 +126,16 @@ competitor:
       - src/utils/pgwire/
       - src/frontend/src/
       - src/expr/
+  yugabytedb:
+    repo: https://github.com/yugabyte/yugabyte-db.git
+    tag_re: ^v(\d+)\.(\d+)\.(\d+)\.(\d+)$
+    pinned: v2026.1.3.2
+    focus_paths:
+      - src/postgres/src/backend/commands/
+      - src/postgres/src/backend/executor/
+      - src/postgres/src/backend/catalog/
+      - src/yb/yql/pggate/
+      - src/yb/docdb/
 suite:
   sqllogictest_rs:
     repo: https://github.com/risinglightdb/sqllogictest-rs.git

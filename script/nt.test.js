@@ -52,7 +52,7 @@ describe('nt parser and serializer', () => {
     ])
     expect(Object.keys(doc.base)).toHaveLength(2)
     expect(Object.keys(doc.protocol)).toHaveLength(4)
-    expect(Object.keys(doc.competitor)).toHaveLength(5)
+    expect(Object.keys(doc.competitor)).toHaveLength(6)
     expect(Object.keys(doc.suite)).toHaveLength(6)
     expect(Object.keys(doc.bench)).toHaveLength(5)
     expect(Object.keys(doc.eco.admin)).toHaveLength(4)

@@ -135,7 +135,7 @@ describe('version parsing and selection across all ref tag formats', () => {
     const doc = parseNt(
       readFileSync(join(import.meta.dirname, '..', 'manifest.nt'), 'utf8')
     )
-    expect(flattenManifest(doc)).toHaveLength(46)
+    expect(flattenManifest(doc)).toHaveLength(47)
     expect(flattenManifest(doc, { group: 'suite' })).toHaveLength(6)
     expect(flattenManifest(doc, { group: 'bench' })).toHaveLength(5)
     expect(flattenManifest(doc, { group: 'eco' })).toHaveLength(24)
